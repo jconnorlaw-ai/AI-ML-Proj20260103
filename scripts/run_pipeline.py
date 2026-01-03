@@ -9,10 +9,10 @@ from pathlib import Path
 from datetime import datetime
 import json
 
-# Add scripts directory to path
-sys.path.insert(0, str(Path(__file__).parent.parent / 'scripts'))
+# Add parent directory to path to import from scripts module
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from github_operations import GitHubPipeline
+from scripts.github_operations import GitHubPipeline
 
 
 def example_ml_model(input_dir: str, output_dir: str):

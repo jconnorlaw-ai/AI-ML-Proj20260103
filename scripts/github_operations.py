@@ -9,6 +9,7 @@ import json
 import shutil
 from pathlib import Path
 from typing import Optional, Dict
+from datetime import datetime
 
 
 class GitHubPipeline:
@@ -177,15 +178,18 @@ class GitHubPipeline:
                 text=True
             )
             
-            # Check if there were no changes to commit (message can be in stdout or stderr)
-            if result.returncode != 0:
+            # Check if there were no changes to commit
+            # Git returns exit code 1 when there's nothing to commit
+            if result.returncode == 1:
                 combined_output = result.stdout + result.stderr
                 if "nothing to commit" in combined_output:
                     print("No changes to commit")
                     return True
-                else:
-                    print(f"Commit failed: {result.stderr}")
-                    return False
+            
+            # If commit failed for other reasons, report error
+            if result.returncode != 0:
+                print(f"Commit failed: {result.stderr}")
+                return False
             
             # Push changes
             subprocess.run(
@@ -272,7 +276,7 @@ def main():
         
         # Save metadata
         metadata = {
-            "timestamp": "2026-01-03T19:05:00Z",
+            "timestamp": datetime.now().isoformat(),
             "model_version": "1.0.0",
             "accuracy": 0.95
         }
