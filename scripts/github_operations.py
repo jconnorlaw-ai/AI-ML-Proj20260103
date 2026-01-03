@@ -38,27 +38,32 @@ class GitHubPipeline:
             bool: True if successful, False otherwise
         """
         try:
-            # Add authentication to the URL
-            if 'https://github.com' in repo_url:
-                authenticated_url = repo_url.replace(
-                    'https://github.com',
-                    f'https://{self.github_token}@github.com'
-                )
-            else:
-                print("Warning: Non-GitHub URL provided")
-                authenticated_url = repo_url
-            
             # Remove existing directory if it exists
             if os.path.exists(destination):
                 shutil.rmtree(destination)
             
-            # Clone the repository
-            result = subprocess.run(
-                ['git', 'clone', authenticated_url, destination],
-                capture_output=True,
-                text=True,
-                check=True
-            )
+            # Use GIT_ASKPASS environment to provide credentials securely
+            env = os.environ.copy()
+            if 'https://github.com' in repo_url:
+                # Use extraheader for authentication (safer than URL embedding)
+                env['GIT_TERMINAL_PROMPT'] = '0'
+                result = subprocess.run(
+                    ['git', 'clone', 
+                     '-c', f'http.extraheader=Authorization: token {self.github_token}',
+                     repo_url, destination],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    env=env
+                )
+            else:
+                print("Warning: Non-GitHub URL provided, attempting without authentication")
+                result = subprocess.run(
+                    ['git', 'clone', repo_url, destination],
+                    capture_output=True,
+                    text=True,
+                    check=True
+                )
             
             print(f"Successfully cloned input repository to {destination}")
             return True
@@ -82,33 +87,49 @@ class GitHubPipeline:
             bool: True if successful, False otherwise
         """
         try:
-            # Add authentication to the URL
+            # Use environment-based authentication
+            env = os.environ.copy()
             if 'https://github.com' in repo_url:
-                authenticated_url = repo_url.replace(
-                    'https://github.com',
-                    f'https://{self.github_token}@github.com'
-                )
-            else:
-                authenticated_url = repo_url
+                env['GIT_TERMINAL_PROMPT'] = '0'
             
             # Try to clone the repository
             if os.path.exists(destination):
                 # If directory exists, pull latest changes
+                # Set up credential for pulling
+                if 'https://github.com' in repo_url:
+                    subprocess.run(
+                        ['git', '-C', destination, 'config', 
+                         'http.extraheader', f'Authorization: token {self.github_token}'],
+                        capture_output=True
+                    )
+                
                 result = subprocess.run(
                     ['git', '-C', destination, 'pull'],
                     capture_output=True,
                     text=True,
-                    check=True
+                    check=True,
+                    env=env
                 )
                 print(f"Updated existing output repository at {destination}")
             else:
-                # Clone the repository
-                result = subprocess.run(
-                    ['git', 'clone', authenticated_url, destination],
-                    capture_output=True,
-                    text=True,
-                    check=True
-                )
+                # Clone the repository with authentication
+                if 'https://github.com' in repo_url:
+                    result = subprocess.run(
+                        ['git', 'clone',
+                         '-c', f'http.extraheader=Authorization: token {self.github_token}',
+                         repo_url, destination],
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                        env=env
+                    )
+                else:
+                    result = subprocess.run(
+                        ['git', 'clone', repo_url, destination],
+                        capture_output=True,
+                        text=True,
+                        check=True
+                    )
                 print(f"Cloned output repository to {destination}")
             
             return True
@@ -221,36 +242,47 @@ class GitHubPipeline:
 
 def main():
     """Example usage of the GitHub Pipeline"""
-    # This would be called from Google Colab or other environments
+    print("This is an example. Please use scripts/run_pipeline.py instead.")
+    print("Or set up environment variables and modify this function for your use case.")
     
-    # Example configuration
-    INPUT_REPO = "https://github.com/user/ml-input-data.git"
-    OUTPUT_REPO = "https://github.com/user/ml-output-data.git"
+    # Check for required environment variables
+    if not os.environ.get('GITHUB_TOKEN'):
+        print("\nError: GITHUB_TOKEN environment variable not set")
+        print("Please set it with: export GITHUB_TOKEN=your_token_here")
+        return
+    
+    # Example configuration - update these with your repository URLs
+    INPUT_REPO = os.environ.get('INPUT_REPO_URL', "https://github.com/user/ml-input-data.git")
+    OUTPUT_REPO = os.environ.get('OUTPUT_REPO_URL', "https://github.com/user/ml-output-data.git")
     
     # Initialize pipeline
-    pipeline = GitHubPipeline()
-    
-    # Clone input data
-    if pipeline.clone_input_repo(INPUT_REPO, "./input_data"):
-        print("Input data ready")
-    
-    # Setup output repository
-    if pipeline.setup_output_repo(OUTPUT_REPO, "./output_data"):
-        print("Output repository ready")
-    
-    # Your ML model processing would go here
-    # ...
-    
-    # Save metadata
-    metadata = {
-        "timestamp": "2026-01-03T19:05:00Z",
-        "model_version": "1.0.0",
-        "accuracy": 0.95
-    }
-    pipeline.save_metadata("./output_data", metadata)
-    
-    # Push results
-    pipeline.push_outputs("./output_data", "Update: Model run completed")
+    try:
+        pipeline = GitHubPipeline()
+        
+        # Clone input data
+        if pipeline.clone_input_repo(INPUT_REPO, "./input_data"):
+            print("Input data ready")
+        
+        # Setup output repository
+        if pipeline.setup_output_repo(OUTPUT_REPO, "./output_data"):
+            print("Output repository ready")
+        
+        # Your ML model processing would go here
+        # ...
+        
+        # Save metadata
+        metadata = {
+            "timestamp": "2026-01-03T19:05:00Z",
+            "model_version": "1.0.0",
+            "accuracy": 0.95
+        }
+        pipeline.save_metadata("./output_data", metadata)
+        
+        # Push results
+        pipeline.push_outputs("./output_data", "Update: Model run completed")
+    except ValueError as e:
+        print(f"Error: {e}")
+        print("Please ensure GITHUB_TOKEN is set properly.")
 
 
 if __name__ == "__main__":

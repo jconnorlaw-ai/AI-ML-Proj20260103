@@ -43,7 +43,7 @@ jobs:
           INPUT_REPO_URL: ${{ secrets.INPUT_REPO_URL }}
           OUTPUT_REPO_URL: ${{ secrets.OUTPUT_REPO_URL }}
         run: |
-          python scripts/github_operations.py
+          python scripts/run_pipeline.py
       
       - name: Upload logs
         if: always()
