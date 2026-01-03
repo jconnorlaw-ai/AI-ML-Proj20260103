@@ -6,6 +6,7 @@ Handles cloning input data and pushing output results to GitHub repositories
 import os
 import subprocess
 import json
+import shutil
 from pathlib import Path
 from typing import Optional, Dict
 
@@ -13,15 +14,16 @@ from typing import Optional, Dict
 class GitHubPipeline:
     """Manages GitHub operations for the ML pipeline"""
     
-    def __init__(self, github_token: Optional[str] = None):
+    def __init__(self, github_token: Optional[str] = None, skip_auth_check: bool = False):
         """
         Initialize GitHub Pipeline
         
         Args:
             github_token: GitHub personal access token (or use GITHUB_TOKEN env var)
+            skip_auth_check: If True, skip token validation (for testing only)
         """
         self.github_token = github_token or os.environ.get('GITHUB_TOKEN')
-        if not self.github_token:
+        if not skip_auth_check and not self.github_token:
             raise ValueError("GitHub token must be provided or set in GITHUB_TOKEN environment variable")
     
     def clone_input_repo(self, repo_url: str, destination: str = "./input_data") -> bool:
@@ -48,7 +50,7 @@ class GitHubPipeline:
             
             # Remove existing directory if it exists
             if os.path.exists(destination):
-                subprocess.run(['rm', '-rf', destination], check=True)
+                shutil.rmtree(destination)
             
             # Clone the repository
             result = subprocess.run(
@@ -154,9 +156,15 @@ class GitHubPipeline:
                 text=True
             )
             
-            if result.returncode != 0 and "nothing to commit" in result.stdout:
-                print("No changes to commit")
-                return True
+            # Check if there were no changes to commit (message can be in stdout or stderr)
+            if result.returncode != 0:
+                combined_output = result.stdout + result.stderr
+                if "nothing to commit" in combined_output:
+                    print("No changes to commit")
+                    return True
+                else:
+                    print(f"Commit failed: {result.stderr}")
+                    return False
             
             # Push changes
             subprocess.run(

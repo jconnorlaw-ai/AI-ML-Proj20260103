@@ -60,12 +60,8 @@ def test_metadata_saving():
         
         # Create temporary directory
         with tempfile.TemporaryDirectory() as tmpdir:
-            # Need a token for initialization, even if we don't use GitHub ops
-            token = os.environ.get('GITHUB_TOKEN', 'dummy_token_for_testing')
-            
-            # Override to avoid actual GitHub calls
-            pipeline = GitHubPipeline.__new__(GitHubPipeline)
-            pipeline.github_token = token
+            # Use test mode to skip authentication
+            pipeline = GitHubPipeline(github_token='test_token', skip_auth_check=True)
             
             # Test metadata saving
             metadata = {
