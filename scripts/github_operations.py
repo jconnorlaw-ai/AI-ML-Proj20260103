@@ -1,0 +1,249 @@
+"""
+GitHub Operations Module for AI/ML Pipeline
+Handles cloning input data and pushing output results to GitHub repositories
+"""
+
+import os
+import subprocess
+import json
+from pathlib import Path
+from typing import Optional, Dict
+
+
+class GitHubPipeline:
+    """Manages GitHub operations for the ML pipeline"""
+    
+    def __init__(self, github_token: Optional[str] = None):
+        """
+        Initialize GitHub Pipeline
+        
+        Args:
+            github_token: GitHub personal access token (or use GITHUB_TOKEN env var)
+        """
+        self.github_token = github_token or os.environ.get('GITHUB_TOKEN')
+        if not self.github_token:
+            raise ValueError("GitHub token must be provided or set in GITHUB_TOKEN environment variable")
+    
+    def clone_input_repo(self, repo_url: str, destination: str = "./input_data") -> bool:
+        """
+        Clone the input data repository
+        
+        Args:
+            repo_url: GitHub repository URL (e.g., 'https://github.com/user/repo.git')
+            destination: Local path to clone the repository
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Add authentication to the URL
+            if 'https://github.com' in repo_url:
+                authenticated_url = repo_url.replace(
+                    'https://github.com',
+                    f'https://{self.github_token}@github.com'
+                )
+            else:
+                print("Warning: Non-GitHub URL provided")
+                authenticated_url = repo_url
+            
+            # Remove existing directory if it exists
+            if os.path.exists(destination):
+                subprocess.run(['rm', '-rf', destination], check=True)
+            
+            # Clone the repository
+            result = subprocess.run(
+                ['git', 'clone', authenticated_url, destination],
+                capture_output=True,
+                text=True,
+                check=True
+            )
+            
+            print(f"Successfully cloned input repository to {destination}")
+            return True
+            
+        except subprocess.CalledProcessError as e:
+            print(f"Error cloning repository: {e.stderr}")
+            return False
+        except Exception as e:
+            print(f"Unexpected error: {str(e)}")
+            return False
+    
+    def setup_output_repo(self, repo_url: str, destination: str = "./output_data") -> bool:
+        """
+        Clone or initialize the output data repository
+        
+        Args:
+            repo_url: GitHub repository URL for outputs
+            destination: Local path for the output repository
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Add authentication to the URL
+            if 'https://github.com' in repo_url:
+                authenticated_url = repo_url.replace(
+                    'https://github.com',
+                    f'https://{self.github_token}@github.com'
+                )
+            else:
+                authenticated_url = repo_url
+            
+            # Try to clone the repository
+            if os.path.exists(destination):
+                # If directory exists, pull latest changes
+                result = subprocess.run(
+                    ['git', '-C', destination, 'pull'],
+                    capture_output=True,
+                    text=True,
+                    check=True
+                )
+                print(f"Updated existing output repository at {destination}")
+            else:
+                # Clone the repository
+                result = subprocess.run(
+                    ['git', 'clone', authenticated_url, destination],
+                    capture_output=True,
+                    text=True,
+                    check=True
+                )
+                print(f"Cloned output repository to {destination}")
+            
+            return True
+            
+        except subprocess.CalledProcessError as e:
+            print(f"Error setting up output repository: {e.stderr}")
+            return False
+        except Exception as e:
+            print(f"Unexpected error: {str(e)}")
+            return False
+    
+    def push_outputs(self, output_dir: str, commit_message: str = "Update model outputs") -> bool:
+        """
+        Push model outputs to the output repository
+        
+        Args:
+            output_dir: Directory containing the output repository
+            commit_message: Commit message for the changes
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Configure git user if not already configured
+            subprocess.run(
+                ['git', '-C', output_dir, 'config', 'user.email', 'colab-pipeline@example.com'],
+                capture_output=True
+            )
+            subprocess.run(
+                ['git', '-C', output_dir, 'config', 'user.name', 'Colab Pipeline'],
+                capture_output=True
+            )
+            
+            # Add all changes
+            subprocess.run(
+                ['git', '-C', output_dir, 'add', '.'],
+                check=True,
+                capture_output=True
+            )
+            
+            # Commit changes
+            result = subprocess.run(
+                ['git', '-C', output_dir, 'commit', '-m', commit_message],
+                capture_output=True,
+                text=True
+            )
+            
+            if result.returncode != 0 and "nothing to commit" in result.stdout:
+                print("No changes to commit")
+                return True
+            
+            # Push changes
+            subprocess.run(
+                ['git', '-C', output_dir, 'push'],
+                check=True,
+                capture_output=True,
+                text=True
+            )
+            
+            print(f"Successfully pushed outputs to repository")
+            return True
+            
+        except subprocess.CalledProcessError as e:
+            print(f"Error pushing outputs: {e.stderr}")
+            return False
+        except Exception as e:
+            print(f"Unexpected error: {str(e)}")
+            return False
+    
+    def save_metadata(self, output_dir: str, metadata: Dict) -> bool:
+        """
+        Save run metadata to the output repository
+        
+        Args:
+            output_dir: Directory containing the output repository
+            metadata: Dictionary containing metadata to save
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            metadata_path = Path(output_dir) / "run_metadata.json"
+            
+            # Load existing metadata if it exists
+            existing_metadata = []
+            if metadata_path.exists():
+                with open(metadata_path, 'r') as f:
+                    existing_metadata = json.load(f)
+            
+            # Append new metadata
+            existing_metadata.append(metadata)
+            
+            # Save updated metadata
+            with open(metadata_path, 'w') as f:
+                json.dump(existing_metadata, f, indent=2)
+            
+            print(f"Saved metadata to {metadata_path}")
+            return True
+            
+        except Exception as e:
+            print(f"Error saving metadata: {str(e)}")
+            return False
+
+
+def main():
+    """Example usage of the GitHub Pipeline"""
+    # This would be called from Google Colab or other environments
+    
+    # Example configuration
+    INPUT_REPO = "https://github.com/user/ml-input-data.git"
+    OUTPUT_REPO = "https://github.com/user/ml-output-data.git"
+    
+    # Initialize pipeline
+    pipeline = GitHubPipeline()
+    
+    # Clone input data
+    if pipeline.clone_input_repo(INPUT_REPO, "./input_data"):
+        print("Input data ready")
+    
+    # Setup output repository
+    if pipeline.setup_output_repo(OUTPUT_REPO, "./output_data"):
+        print("Output repository ready")
+    
+    # Your ML model processing would go here
+    # ...
+    
+    # Save metadata
+    metadata = {
+        "timestamp": "2026-01-03T19:05:00Z",
+        "model_version": "1.0.0",
+        "accuracy": 0.95
+    }
+    pipeline.save_metadata("./output_data", metadata)
+    
+    # Push results
+    pipeline.push_outputs("./output_data", "Update: Model run completed")
+
+
+if __name__ == "__main__":
+    main()

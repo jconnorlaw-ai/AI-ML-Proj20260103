@@ -1,0 +1,62 @@
+name: Run ML Pipeline
+
+on:
+  # Schedule automatic runs
+  schedule:
+    - cron: '0 0 * * *'  # Daily at midnight UTC
+  
+  # Allow manual triggering
+  workflow_dispatch:
+    inputs:
+      commit_message:
+        description: 'Custom commit message for outputs'
+        required: false
+        default: 'Automated model run'
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout pipeline repository
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+          cache: 'pip'
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Configure Git
+        run: |
+          git config --global user.name "GitHub Actions Bot"
+          git config --global user.email "actions@github.com"
+      
+      - name: Run ML Pipeline
+        env:
+          GITHUB_TOKEN: ${{ secrets.PIPELINE_GITHUB_TOKEN }}
+          INPUT_REPO_URL: ${{ secrets.INPUT_REPO_URL }}
+          OUTPUT_REPO_URL: ${{ secrets.OUTPUT_REPO_URL }}
+        run: |
+          python scripts/github_operations.py
+      
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-logs
+          path: |
+            *.log
+            output_data/run_metadata.json
+          retention-days: 30
+      
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "Pipeline failed! Check the logs for details."
+          # Add notification logic here (Slack, email, etc.)

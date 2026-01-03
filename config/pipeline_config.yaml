@@ -1,0 +1,74 @@
+# Pipeline Configuration
+# This file contains default settings for the AI/ML production pipeline
+
+# GitHub Repository Settings
+repositories:
+  # Input data repository - contains training data, test data, etc.
+  input:
+    url: "https://github.com/YOUR_USERNAME/your-input-data-repo.git"
+    branch: "main"
+    local_path: "./input_data"
+  
+  # Output data repository - stores model results, predictions, metrics
+  output:
+    url: "https://github.com/YOUR_USERNAME/your-output-data-repo.git"
+    branch: "main"
+    local_path: "./output_data"
+
+# Model Configuration
+model:
+  version: "1.0.0"
+  name: "production_model"
+  
+  # Model parameters (customize for your model)
+  parameters:
+    learning_rate: 0.001
+    batch_size: 32
+    epochs: 10
+
+# Output Settings
+output:
+  # Files to save
+  save_predictions: true
+  save_metrics: true
+  save_metadata: true
+  
+  # Output formats
+  formats:
+    - json
+    - csv
+  
+  # Metadata to include
+  metadata_fields:
+    - timestamp
+    - model_version
+    - accuracy
+    - precision
+    - recall
+    - f1_score
+
+# Logging Configuration
+logging:
+  level: "INFO"
+  save_logs: true
+  log_file: "pipeline.log"
+
+# Git Configuration
+git:
+  user_name: "Colab Pipeline"
+  user_email: "colab-pipeline@example.com"
+  
+  # Commit message template
+  commit_message_template: "Model run completed - {timestamp}"
+
+# Automation Settings
+automation:
+  # Enable automated runs
+  enabled: false
+  
+  # Schedule (cron format)
+  schedule: "0 0 * * *"  # Daily at midnight
+  
+  # Retry settings
+  max_retries: 3
+  retry_delay: 300  # seconds
