@@ -17,6 +17,10 @@ jobs:
   run-pipeline:
     runs-on: ubuntu-latest
     
+    # Set explicit permissions for security
+    permissions:
+      contents: read
+    
     steps:
       - name: Checkout pipeline repository
         uses: actions/checkout@v4

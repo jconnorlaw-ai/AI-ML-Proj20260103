@@ -45,7 +45,8 @@ class GitHubPipeline:
             
             # Use GIT_ASKPASS environment to provide credentials securely
             env = os.environ.copy()
-            if 'https://github.com' in repo_url:
+            # Check if URL starts with GitHub domain (more secure than 'in' check)
+            if repo_url.startswith('https://github.com/'):
                 # Use extraheader for authentication (safer than URL embedding)
                 env['GIT_TERMINAL_PROMPT'] = '0'
                 result = subprocess.run(
@@ -90,14 +91,16 @@ class GitHubPipeline:
         try:
             # Use environment-based authentication
             env = os.environ.copy()
-            if 'https://github.com' in repo_url:
+            # Check if URL starts with GitHub domain (more secure than 'in' check)
+            is_github_url = repo_url.startswith('https://github.com/')
+            if is_github_url:
                 env['GIT_TERMINAL_PROMPT'] = '0'
             
             # Try to clone the repository
             if os.path.exists(destination):
                 # If directory exists, pull latest changes
                 # Set up credential for pulling
-                if 'https://github.com' in repo_url:
+                if is_github_url:
                     subprocess.run(
                         ['git', '-C', destination, 'config', 
                          'http.extraheader', f'Authorization: token {self.github_token}'],
@@ -114,7 +117,7 @@ class GitHubPipeline:
                 print(f"Updated existing output repository at {destination}")
             else:
                 # Clone the repository with authentication
-                if 'https://github.com' in repo_url:
+                if is_github_url:
                     result = subprocess.run(
                         ['git', 'clone',
                          '-c', f'http.extraheader=Authorization: token {self.github_token}',
